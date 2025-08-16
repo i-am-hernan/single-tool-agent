@@ -1,71 +1,40 @@
-import "dotenv/config";
 import OpenAI from "openai";
+import "dotenv/config";
+import type { Tool } from "openai/resources/responses/responses";
 
 const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
-/** Parameters for the tool */
-interface GetWeatherArgs {
-  city: string;
-}
-
-/** Our single tool */
-async function getWeather(city: string): Promise<string> {
-  // Simulated API call
-  return `${city} is sunny and 72°F right now.`;
-}
-
-async function main() {
-  const userPrompt = "What's the weather in San Francisco?";
-
-  const response = await client.chat.completions.create({
-    model: "gpt-4o-mini",
-    messages: [
-      { role: "system", content: "You are a weather assistant." },
-      { role: "user", content: userPrompt },
-    ],
-    tools: [
-      {
-        type: "function" as const,
-        function: {
-          name: "getWeather",
-          description: "Get the current weather for a city.",
-          parameters: {
-            type: "object",
-            properties: {
-              city: { type: "string" },
-            },
-            required: ["city"],
-          },
+const tools: Tool[] = [
+  {
+    type: "function",
+    name: "get_horoscope",
+    description: "Get today's horoscope for an astrological sign.",
+    strict: true,
+    parameters: {
+      type: "object",
+      properties: {
+        sign: {
+          type: "string",
+          description: "An astrological sign like Taurus or Aquarius",
         },
       },
-    ],
-    tool_choice: "auto",
-  });
+      required: ["sign"],
+    },
+  },
+];
 
-  const message = response.choices[0].message;
+// create a running list we will add to over time
 
-  if (message.tool_calls) {
-    for (const tool of message.tool_calls) {
-      if (tool.function.name === "getWeather") {
-        const args = JSON.parse(tool.function.arguments) as GetWeatherArgs;
-        const weather = await getWeather(args.city);
+let input = [
+  {
+    role: "user",
+    content: "What is my horoscope? I am an Aquarius.",
+  },
+];
 
-        const final = await client.chat.completions.create({
-          model: "gpt-4o-mini",
-          messages: [
-            { role: "system", content: "You are a weather assistant." },
-            { role: "user", content: userPrompt },
-            message,
-            { role: "tool", tool_call_id: tool.id, content: weather },
-          ],
-        });
-
-        console.log(final.choices[0].message.content);
-      }
-    }
-  } else {
-    console.log(message.content);
-  }
-}
-
-main().catch(console.error);
+// prompt the model with tools defined
+let response = await client.responses.create({
+  model: "gpt-5",
+  tools,
+  input: "What is my horoscope?",
+});
